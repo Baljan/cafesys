@@ -64,7 +64,8 @@ CACHES = {
 }
 
 SESSION_ENGINE = "django.contrib.sessions.backends.cache"
-SESSION_COOKIE_NAME = "baljansessid"
+# Renamed so stale host-only "baljansessid" cookies can't shadow the .baljan.org one.
+SESSION_COOKIE_NAME = "baljansession"
 SESSION_EXPIRE_AT_BROWSER_CLOSE = True
 
 DEFAULT_AUTO_FIELD = "django.db.models.AutoField"
