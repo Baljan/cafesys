@@ -71,14 +71,14 @@ body.about #content {
       position: absolute;
       top: 2rem;
       left: calc(50% - 560px);
-      width: 9rem;
-      height: 9rem;
+      width: 10.5rem;
+      height: 10.5rem;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       color: $baljan-white;
-      font-size: 1.9rem;
+      font-size: 2.2rem;
       line-height: 1;
       text-decoration: none;
       text-shadow: 0 1px 2px rgba($baljan-black, 0.35);
@@ -97,7 +97,7 @@ body.about #content {
       &::before {
         // pattern-ring.svg's inner edge is at 78% of its radius, which is
         // where this inset puts the edge of the pink disc.
-        inset: -1.25rem;
+        inset: -1.5rem;
         background: url("../img/svg/pattern-ring.svg") center / contain no-repeat;
         animation: wrapped-spin 40s linear infinite;
       }
@@ -110,8 +110,10 @@ body.about #content {
         box-shadow: 0 4px 10px rgba($baljan-black, 0.3);
       }
 
+      // Pulled up out of the flow so "Wrapped" sits in the middle of the disc.
       small {
-        font-size: 1.1rem;
+        font-size: 1.25rem;
+        margin-top: -1em;
       }
 
       &:hover,
@@ -121,7 +123,7 @@ body.about #content {
       }
 
       @media screen and (max-width: 1200px) {
-        left: 1rem;
+        left: 1.75rem;
       }
 
       // Below the heading on the right, where it would otherwise cover the "M".
@@ -130,17 +132,17 @@ body.about #content {
         top: 10.5rem;
         left: auto;
         right: 1.5rem;
-        width: 6.5rem;
-        height: 6.5rem;
-        font-size: 1.4rem;
+        width: 7.5rem;
+        height: 7.5rem;
+        font-size: 1.6rem;
 
         &::before {
-          inset: -0.9rem;
+          inset: -1.05rem;
           animation-direction: reverse;
         }
 
         small {
-          font-size: 0.85rem;
+          font-size: 0.95rem;
         }
       }
 
@@ -151,12 +153,12 @@ body.about #content {
 
       @media screen and (max-width: 575px) {
         right: 1.25rem;
-        width: 5.25rem;
-        height: 5.25rem;
-        font-size: 1.15rem;
+        width: 6rem;
+        height: 6rem;
+        font-size: 1.3rem;
 
         &::before {
-          inset: -0.75rem;
+          inset: -0.85rem;
         }
 
         &::after {
@@ -164,7 +166,7 @@ body.about #content {
         }
 
         small {
-          font-size: 0.7rem;
+          font-size: 0.8rem;
         }
       }
 
