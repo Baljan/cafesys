@@ -8,16 +8,12 @@
 <div id="header-image">
   <h1 class="bd-text-purple-bright lobster">Mer kaffe åt folket!</h1>
 
+  <a href="https://wrapped.baljan.org" class="wrapped-sticker lobster" target="_blank">
+    <small>Blippen</small> Wrapped
+  </a>
+
   <section>
     <div class="container">
-      <div class="row g-3 mb-4">
-        <div class="col-12 col-md-8 col-lg-6 mx-auto">
-          <a href="{% url 'credits' %}" class="btn btn-lg btn-buy-coffee-card d-block">
-            <i class="fa fa-coffee"></i> Köp kaffekort
-          </a>
-        </div>
-      </div>
-
       <div class="h3">Mål och mening</div>
       <p class="lead my-3">
         Kaffe åt folket! — helt enkelt. Vi säljer kaffe, te, varm choklad, läsk, mackor och klägg till studentanpassade priser. Vi
@@ -32,17 +28,18 @@
           </a>
         </div>
 
-        <!-- "Svarta lådan" button -->
         <div class="col col-md-6 col-12">
+          <a href="{% url 'credits' %}" class="btn btn-lg btn-outline-secondary btn-buy-coffee-card d-block">
+            <i class="fa fa-coffee"></i> Köp kaffekort
+          </a>
+        </div>
+
+        <!-- "Svarta lådan" button -->
+        <div class="col col-md-6 mx-auto">
           <a href="https://docs.google.com/forms/d/1qed5byYRO-PUGrjFVi2tw6n3XRg_KU5dxjnCHAQm1LU/edit" class="btn btn-lg btn-outline-secondary d-block" target="_blank">
             <i class="fa fa-box"></i> Svarta lådan
           </a>
         </div>
-        {% comment %} <div class="col col-md-6 mx-auto">
-          <a href="https://wrapped.baljan.org" class="btn btn-lg btn-outline-secondary d-block" target="_blank">
-            <i class="fa fa-heart"></i> Blippen Wrapped
-          </a>
-        </div> {% endcomment %}
       </div>
 
     </div>

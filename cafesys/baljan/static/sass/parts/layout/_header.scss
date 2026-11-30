@@ -13,24 +13,31 @@
   }
 }
 
+// Still most of the time, then a short wiggle.
+// --tilt is 1 on the left and -1 on the right, which mirrors the sticker.
+@keyframes wrapped-wiggle {
+  0%, 84%, 100% { transform: rotate(calc(-12deg * var(--tilt))); }
+  87% { transform: rotate(calc(-4deg * var(--tilt))) scale(1.08); }
+  90% { transform: rotate(calc(-18deg * var(--tilt))) scale(1.08); }
+  93% { transform: rotate(calc(-8deg * var(--tilt))) scale(1.04); }
+  96% { transform: rotate(calc(-14deg * var(--tilt))); }
+}
+
+@keyframes wrapped-spin {
+  to { transform: rotate(360deg); }
+}
+
 body.about #content {
   #header-image {
-    // background: darken(#352723, 4) url("/static/img/splash.jpeg"); // #352723 is average color of splash image.
+    background: darken(#352723, 4) url("/static/img/splash.jpeg"); // #352723 is average color of splash image.
     background-size: cover;
     background-position: center 0;
     background-repeat: no-repeat;
     min-height: 400px;
+    position: relative;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-
-    // Coffee but like on the web
-    background-image: url("/static/img/coffee-but-like-on-the-web-splash.jpg"); // #352723 is average color of splash image.
-    @media screen and (max-width: 800px) {
-      background-image: url("/static/img/coffee-but-like-on-the-web-splash-mobile.jpg"); // #352723 is average color of splash image.
-      background-size: cover;
-      background-position: center 0;
-    }
 
     h1 {
       display: inline-block;
@@ -43,10 +50,6 @@ body.about #content {
       text-shadow: 0 0 25px #000;
       margin-bottom: 25vh;
       margin-top: 3rem;
-
-      // Coffee but like on the web
-      color: transparent;
-      text-shadow: unset;
 
       @media screen and (max-width: 800px) {
         font-size: 42px;
@@ -61,6 +64,116 @@ body.about #content {
 
     @media screen and (max-width: 600px) {
       background-position: center;
+    }
+
+    // Round sticker on the hero collage, in the empty space left of the cards.
+    .wrapped-sticker {
+      position: absolute;
+      top: 2rem;
+      left: calc(50% - 560px);
+      width: 9rem;
+      height: 9rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      color: $baljan-white;
+      font-size: 1.9rem;
+      line-height: 1;
+      text-decoration: none;
+      text-shadow: 0 1px 2px rgba($baljan-black, 0.35);
+      --tilt: 1;
+      transform: rotate(calc(-12deg * var(--tilt)));
+      animation: wrapped-wiggle 6s ease-in-out infinite;
+
+      // Both layers sit behind the text: Baljan pattern ring, then the pink disc.
+      &::before,
+      &::after {
+        content: "";
+        position: absolute;
+        z-index: -1;
+      }
+
+      &::before {
+        // pattern-ring.svg's inner edge is at 78% of its radius, which is
+        // where this inset puts the edge of the pink disc.
+        inset: -1.25rem;
+        background: url("../img/svg/pattern-ring.svg") center / contain no-repeat;
+        animation: wrapped-spin 40s linear infinite;
+      }
+
+      &::after {
+        inset: 0;
+        border-radius: 50%;
+        border: 4px solid $baljan-white;
+        background: $baljan-pink;
+        box-shadow: 0 4px 10px rgba($baljan-black, 0.3);
+      }
+
+      small {
+        font-size: 1.1rem;
+      }
+
+      &:hover,
+      &:focus-visible {
+        animation: none;
+        transform: rotate(calc(-4deg * var(--tilt))) scale(1.06);
+      }
+
+      @media screen and (max-width: 1200px) {
+        left: 1rem;
+      }
+
+      // Below the heading on the right, where it would otherwise cover the "M".
+      @media screen and (max-width: 950px) {
+        --tilt: -1;
+        top: 10.5rem;
+        left: auto;
+        right: 1.5rem;
+        width: 6.5rem;
+        height: 6.5rem;
+        font-size: 1.4rem;
+
+        &::before {
+          inset: -0.9rem;
+          animation-direction: reverse;
+        }
+
+        small {
+          font-size: 0.85rem;
+        }
+      }
+
+      // The heading shrinks at 800px.
+      @media screen and (max-width: 800px) {
+        top: 8rem;
+      }
+
+      @media screen and (max-width: 575px) {
+        right: 1.25rem;
+        width: 5.25rem;
+        height: 5.25rem;
+        font-size: 1.15rem;
+
+        &::before {
+          inset: -0.75rem;
+        }
+
+        &::after {
+          border-width: 3px;
+        }
+
+        small {
+          font-size: 0.7rem;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        &,
+        &::before {
+          animation: none;
+        }
+      }
     }
 
     section {
