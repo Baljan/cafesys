@@ -78,7 +78,7 @@ def categories_and_actions(request):
                 ),
                 Action(
                     "Tips vid passbyte",
-                    settings.STATIC_URL + "Passyte.pdf",
+                    settings.STATIC_URL + "Passbyte.pdf",
                     resolve_func=None,
                 ),
             ),
