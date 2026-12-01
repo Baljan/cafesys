@@ -124,6 +124,20 @@
 {% endblock %}
 
 {% block extra_body %}
+<script>
+  // Moves the Wrapped sticker to the other side past the middle of the page.
+  (() => {
+    const sticker = document.querySelector(".wrapped-sticker");
+    const update = () => {
+      const half = (document.documentElement.scrollHeight - innerHeight) / 2;
+      sticker.classList.toggle("flipped", scrollY > half);
+    };
+    addEventListener("scroll", update, { passive: true });
+    addEventListener("resize", update);
+    update();
+  })();
+</script>
+
 {% comment %} 
 LD-JSON schema for describing the website content to Google and other search engines.
 {% endcomment %}
