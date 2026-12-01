@@ -76,6 +76,11 @@ def categories_and_actions(request):
                     settings.STATIC_URL + "ical-calendar.pdf",
                     resolve_func=None,
                 ),
+                Action(
+                    "Tips vid passbyte",
+                    settings.STATIC_URL + "Passyte.pdf",
+                    resolve_func=None,
+                ),
             ),
         ),
         ("regulars", "Ditt konto", ()),
