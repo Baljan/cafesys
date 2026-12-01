@@ -13,6 +13,13 @@
   }
 }
 
+// Registered so the tilt eases over when the sticker changes side.
+@property --tilt {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
 // Still most of the time, then a short wiggle.
 // --tilt is 1 on the left and -1 on the right, which mirrors the sticker.
 @keyframes wrapped-wiggle {
@@ -22,6 +29,8 @@
   93% { transform: rotate(calc(-8deg * var(--tilt))) scale(1.04); }
   96% { transform: rotate(calc(-14deg * var(--tilt))); }
 }
+
+$wrapped-navbar-height: 75px; // Approximate height of the sticky navbar.
 
 @keyframes wrapped-spin {
   to { transform: rotate(360deg); }
@@ -66,10 +75,11 @@ body.about #content {
       background-position: center;
     }
 
-    // Round sticker on the hero collage, in the empty space left of the cards.
+    // Follows the scroll; offsets include the navbar and it stays beneath its dropdowns.
     .wrapped-sticker {
-      position: absolute;
-      top: 2rem;
+      position: fixed;
+      z-index: 1010;
+      top: calc(#{$wrapped-navbar-height} + 2rem);
       left: calc(50% - 560px);
       width: 10.5rem;
       height: 10.5rem;
@@ -85,6 +95,13 @@ body.about #content {
       --tilt: 1;
       transform: rotate(calc(-12deg * var(--tilt)));
       animation: wrapped-wiggle 6s ease-in-out infinite;
+      transition: left 0.8s ease-in-out, right 0.8s ease-in-out, --tilt 0.8s ease-in-out;
+
+      // Set by about.html past the middle of the page: mirrors to the other side.
+      &.flipped {
+        --tilt: -1;
+        left: calc(50% + 560px - 10.5rem);
+      }
 
       // Both layers sit behind the text: Baljan pattern ring, then the pink disc.
       &::before,
@@ -124,12 +141,16 @@ body.about #content {
 
       @media screen and (max-width: 1200px) {
         left: 1.75rem;
+
+        &.flipped {
+          left: calc(100% - 1.75rem - 10.5rem);
+        }
       }
 
       // Below the heading on the right, where it would otherwise cover the "M".
       @media screen and (max-width: 950px) {
         --tilt: -1;
-        top: 10.5rem;
+        top: calc(#{$wrapped-navbar-height} + 10.5rem);
         left: auto;
         right: 1.5rem;
         width: 7.5rem;
@@ -144,11 +165,17 @@ body.about #content {
         small {
           font-size: 0.95rem;
         }
+
+        &.flipped {
+          --tilt: 1;
+          left: auto;
+          right: calc(100% - 1.5rem - 7.5rem);
+        }
       }
 
       // The heading shrinks at 800px.
       @media screen and (max-width: 800px) {
-        top: 8rem;
+        top: calc(#{$wrapped-navbar-height} + 8rem);
       }
 
       @media screen and (max-width: 575px) {
@@ -168,9 +195,15 @@ body.about #content {
         small {
           font-size: 0.8rem;
         }
+
+        &.flipped {
+          right: calc(100% - 1.25rem - 6rem);
+        }
       }
 
       @media (prefers-reduced-motion: reduce) {
+        transition: none;
+
         &,
         &::before {
           animation: none;
