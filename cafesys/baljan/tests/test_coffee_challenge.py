@@ -82,6 +82,31 @@ class CoffeeChallengeTestCase(TestCase):
             self.blipp(put_at)
         self.assertEqual(models.CoffeeChallenge.times_completed(self.user), 2)
 
+    def test_override_grants_and_revokes_the_title(self):
+        self.challenge.override = True
+        self.challenge.save()
+        self.assertEqual(models.CoffeeChallenge.times_completed(self.user), 1)
+        for put_at in every_break(DAY):
+            self.blipp(put_at)
+        self.challenge.override = False
+        self.challenge.save()
+        self.assertEqual(models.CoffeeChallenge.times_completed(self.user), 0)
+        self.challenge.override = None
+        self.challenge.save()
+        self.assertEqual(models.CoffeeChallenge.times_completed(self.user), 1)
+
+    def test_admin_filters_on_completed(self):
+        admin_user = User.objects.create_superuser("boss", password="x")
+        models.Profile.objects.filter(user=admin_user).update(has_seen_consent=True)
+        models.CoffeeChallenge.objects.create(user=self.other, date=DAY, override=True)
+        self.client.force_login(admin_user)
+        url = reverse("admin:baljan_coffeechallenge_changelist")
+        resp = self.client.get(url, {"klarad": "ja"})
+        self.assertContains(resp, "bystander")
+        self.assertNotContains(resp, ">gladiator<")
+        resp = self.client.get(url, {"klarad": "nej"})
+        self.assertContains(resp, "gladiator")
+
     def test_a_passed_break_without_blipp_fails_the_challenge(self):
         past = models.CoffeeChallenge.objects.create(
             user=self.user, date=date(2000, 3, 6)
@@ -124,9 +149,11 @@ class CoffeeChallengeTestCase(TestCase):
 
     def test_profile_has_challenge_button_only_for_self(self):
         self.client.force_login(self.user)
-        self.assertContains(self.client.get(reverse("profile")), "Antar du utmaningen?")
+        self.assertContains(
+            self.client.get(reverse("profile")), "Anta utmaningen (om du vågar ;) )"
+        )
         resp = self.client.get("/user/%d" % self.other.id)
-        self.assertNotContains(resp, "Antar du utmaningen?")
+        self.assertNotContains(resp, "Anta utmaningen (om du vågar ;) )")
         self.assertNotContains(resp, models.CoffeeChallenge.TITLE)
 
 

@@ -1763,6 +1763,19 @@ class CoffeeChallenge(Made):
         on_delete=models.CASCADE,
     )
     date = models.DateField("datum")
+    #: Set by the board to grant or revoke the title by hand; None means it is
+    #: worked out from the blipps.
+    override = models.BooleanField(
+        "klarad (manuellt)",
+        null=True,
+        blank=True,
+        choices=[
+            (None, "Automatiskt (räknas från blipp)"),
+            (True, "Klarad"),
+            (False, "Inte klarad"),
+        ],
+        help_text="Lämna på automatiskt om inte titeln ska ges eller tas bort för hand.",
+    )
 
     class Meta:
         verbose_name = "kaffeutmaning"
@@ -1814,6 +1827,8 @@ class CoffeeChallenge(Made):
         return sum(slot["done"] for slot in self.slots())
 
     def is_completed(self):
+        if self.override is not None:
+            return self.override
         return self.cups() == len(self.SLOTS)
 
     def is_failed(self):

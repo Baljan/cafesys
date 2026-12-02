@@ -9,7 +9,94 @@
 {% block page_title %}{{ watched | display_name }}{% endblock %}
 
 {% block body_class %}user{% endblock %}
+
+{% block extra_head %}
+    <style>
+        @property --rainbow-angle {
+            syntax: "<angle>";
+            initial-value: 0deg;
+            inherits: false;
+        }
+
+        .btn-rainbow {
+            --rainbow: conic-gradient(from var(--rainbow-angle),
+                #ff0040, #ff8a00, #ffe600, #2bd94a, #00c8ff, #5a4bff, #d400ff, #ff0040);
+            position: relative;
+            isolation: isolate;
+            border: 3px solid transparent;
+            border-radius: 999px;
+            padding: .5rem 1.25rem;
+            font-weight: 600;
+            color: var(--bs-body-color);
+            background:
+                linear-gradient(var(--bs-body-bg), var(--bs-body-bg)) padding-box,
+                var(--rainbow) border-box;
+            animation: rainbow-spin 3s linear infinite;
+            transition: transform .15s ease;
+        }
+
+        /* Soft glow in the same colours behind the button. */
+        .btn-rainbow::before {
+            content: "";
+            position: absolute;
+            inset: -3px;
+            z-index: -1;
+            border-radius: inherit;
+            background: var(--rainbow);
+            filter: blur(7px);
+            opacity: .25;
+            transition: opacity .15s ease;
+        }
+
+        .btn-rainbow:hover,
+        .btn-rainbow:focus-visible {
+            color: var(--bs-body-color);
+            transform: translateY(-1px) scale(1.03);
+        }
+
+        .btn-rainbow:hover::before,
+        .btn-rainbow:focus-visible::before {
+            opacity: .42;
+        }
+
+        /* Stays in the bottom right corner while scrolling, under modals. */
+        .btn-rainbow-floating {
+            position: fixed;
+            z-index: 1020;
+            right: max(1.5rem, env(safe-area-inset-right));
+            bottom: max(1.5rem, env(safe-area-inset-bottom));
+            white-space: nowrap;
+        }
+
+        /* Room at the end of the page, so the button never hides the last lines. */
+        body.user footer {
+            padding-bottom: 3rem;
+        }
+
+        @media (max-width: 575.98px) {
+            .btn-rainbow-floating {
+                right: max(1rem, env(safe-area-inset-right));
+                bottom: max(1rem, env(safe-area-inset-bottom));
+                padding: .45rem 1rem;
+                font-size: .9rem;
+            }
+        }
+
+        @keyframes rainbow-spin {
+            to { --rainbow-angle: 360deg; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .btn-rainbow { animation: none; }
+        }
+    </style>
+{% endblock %}
 {% block body %}
+    {% if watching_self %}
+        <a href="{% url 'coffee_challenge' %}" class="btn btn-rainbow btn-rainbow-floating">
+            Anta utmaningen (om du vågar ;) )
+        </a>
+    {% endif %}
     <div class="d-flex justify-content-between align-items-center">
         <h1>
             {{ watched | detailed_name }}
@@ -43,11 +130,6 @@
                     </small>
                 {% endif %}
             </div>
-            {% if watching_self %}
-                <a href="{% url 'coffee_challenge' %}" class="btn btn-warning mb-3">
-                    ☕ Antar du utmaningen?
-                </a>
-            {% endif %}
             {% with watched.profile as prof %}
 
                 <dl>

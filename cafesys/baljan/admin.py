@@ -733,10 +733,54 @@ class Wrapped(admin.ModelAdmin):
 custom_admin_site.register(models.Wrapped, Wrapped)
 
 
+class CoffeeChallengeCompletedFilter(admin.SimpleListFilter):
+    title = "klarad"
+    parameter_name = "klarad"
+
+    def lookups(self, request, model_admin):
+        return [("ja", "Ja"), ("nej", "Nej")]
+
+    def queryset(self, request, queryset):
+        if self.value() not in ("ja", "nej"):
+            return queryset
+        # Completion is worked out from the orders, so it cannot be a SQL filter.
+        wanted = self.value() == "ja"
+        ids = [c.pk for c in queryset if c.is_completed() == wanted]
+        return queryset.filter(pk__in=ids)
+
+
 class CoffeeChallenge(admin.ModelAdmin):
-    list_display = ["user", "date", "made"]
+    list_display = ["user", "full_name", "date", "cups", "completed", "override"]
+    list_filter = [CoffeeChallengeCompletedFilter, "override"]
+    list_select_related = ["user"]
     date_hierarchy = "date"
     search_fields = ["user__username", "user__first_name", "user__last_name"]
+    autocomplete_fields = ["user"]
+    actions = ["grant_title", "revoke_title", "reset_override"]
+
+    @admin.display(description="namn")
+    def full_name(self, obj):
+        return obj.user.get_full_name()
+
+    @admin.display(description="koppar")
+    def cups(self, obj):
+        return "%d/%d" % (obj.cups(), len(obj.SLOTS))
+
+    @admin.display(description=models.CoffeeChallenge.TITLE, boolean=True)
+    def completed(self, obj):
+        return obj.is_completed()
+
+    @admin.action(description="Ge titeln (markera som klarad)")
+    def grant_title(self, request, queryset):
+        queryset.update(override=True)
+
+    @admin.action(description="Ta bort titeln (markera som inte klarad)")
+    def revoke_title(self, request, queryset):
+        queryset.update(override=False)
+
+    @admin.action(description="Återställ till automatiskt")
+    def reset_override(self, request, queryset):
+        queryset.update(override=None)
 
 
 custom_admin_site.register(models.CoffeeChallenge, CoffeeChallenge)
