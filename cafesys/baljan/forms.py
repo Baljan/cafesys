@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import json
+from datetime import timedelta
 
 from dateutil.relativedelta import relativedelta
 from django import forms
@@ -246,7 +247,43 @@ CateringThermosReturnFormSet = forms.formset_factory(
 )
 
 
-class OrderForm(forms.Form):
+class OrdererForm(forms.Form):
+    """Who orders and which association is invoiced."""
+
+    orderer = forms.RegexField(
+        min_length=4,
+        max_length=100,
+        required=True,
+        label="Namn:",
+        # Unanchored, so it only requires that a name appears somewhere in the
+        # value; the validator below rules out what must never follow it.
+        regex=r"[a-zåäöA-ÅÄÖ]{2,20}[ \t][a-zåäöA-ZÅÄÖ]{2,20}",
+        validators=[no_control_characters],
+    )
+    # max_length matches CateringOrder.orderer_email; EmailField would
+    # otherwise allow 320 and fail on insert instead of in validation.
+    ordererEmail = forms.EmailField(
+        max_length=254,
+        required=True,
+        label="E-post (fakturan skickas hit):",
+        help_text="Fakturan för beställningen skickas till den här adressen.",
+    )
+    phoneNumber = forms.RegexField(
+        max_length=11, required=True, label="Telefon:", regex=r"[0-9]{6,11}"
+    )
+    association = forms.CharField(
+        min_length=2,
+        max_length=40,
+        required=True,
+        label="Sektion eller förening att fakturera:",
+        validators=[no_control_characters],
+    )
+    org = forms.RegexField(
+        max_length=11, required=True, label="Organisationsnummer:", regex=r"[0-9]{6,11}"
+    )
+
+
+class OrderForm(OrdererForm):
     # [(field name, jochen name), ... ]
 
     JOCHEN_TYPES = [
@@ -462,37 +499,6 @@ class OrderForm(forms.Form):
             raise forms.ValidationError("Vänligen välj en tid.")
         return pickup
 
-    orderer = forms.RegexField(
-        min_length=4,
-        max_length=100,
-        required=True,
-        label="Namn:",
-        # Unanchored, so it only requires that a name appears somewhere in the
-        # value; the validator below rules out what must never follow it.
-        regex=r"[a-zåäöA-ÅÄÖ]{2,20}[ \t][a-zåäöA-ZÅÄÖ]{2,20}",
-        validators=[no_control_characters],
-    )
-    # max_length matches CateringOrder.orderer_email; EmailField would
-    # otherwise allow 320 and fail on insert instead of in validation.
-    ordererEmail = forms.EmailField(
-        max_length=254,
-        required=True,
-        label="E-post (fakturan skickas hit):",
-        help_text="Fakturan för beställningen skickas till den här adressen.",
-    )
-    phoneNumber = forms.RegexField(
-        max_length=11, required=True, label="Telefon:", regex=r"[0-9]{6,11}"
-    )
-    association = forms.CharField(
-        min_length=2,
-        max_length=40,
-        required=True,
-        label="Sektion eller förening att fakturera:",
-        validators=[no_control_characters],
-    )
-    org = forms.RegexField(
-        max_length=11, required=True, label="Organisationsnummer:", regex=r"[0-9]{6,11}"
-    )
     pickupName = forms.RegexField(
         min_length=4,
         max_length=100,
@@ -570,6 +576,57 @@ class OrderForm(forms.Form):
     # Filled in by JavaScript and only kept for reference, but it still has
     # to fit CateringOrder.displayed_sum.
     orderSum = forms.CharField(max_length=32, required=False)
+
+
+class GiftCardOrderForm(OrdererForm):
+    count = forms.IntegerField(
+        min_value=1,
+        max_value=500,
+        label="Antal presentkort:",
+        widget=forms.NumberInput(attrs={"data-unit-price": models.GIFT_CARD_PRICE}),
+    )
+    date = forms.DateField(
+        # min and max are set in __init__.
+        widget=forms.DateInput(attrs={"type": "date"}),
+        label="Önskat datum för uthämtning:",
+    )
+    other = forms.CharField(
+        widget=forms.Textarea(attrs={"cols": 33, "rows": 4}),
+        required=False,
+        max_length=2000,
+        label="Övrig info",
+    )
+    acceptRules = forms.BooleanField(
+        required=True,
+        label="Jag har läst och godkänner reglerna för presentkort.",
+        error_messages={"required": "Du måste godkänna reglerna för presentkort."},
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        today = timezone.localdate()
+        self.earliest_date = today + timedelta(days=models.GIFT_CARD_LEAD_DAYS)
+        self.latest_date = today + relativedelta(months=3)
+        self.fields["date"].widget.attrs.update(
+            {
+                "min": self.earliest_date.isoformat(),
+                "max": self.latest_date.isoformat(),
+            }
+        )
+
+    def clean_date(self):
+        date = self.cleaned_data["date"]
+        if date.weekday() in [5, 6]:
+            raise forms.ValidationError("Vänligen välj en veckodag.")
+        if date < self.earliest_date:
+            raise forms.ValidationError(
+                "Presentkort måste beställas minst %d veckor i förväg. "
+                "Tidigaste datum är %s."
+                % (models.GIFT_CARD_LEAD_DAYS // 7, self.earliest_date.isoformat())
+            )
+        if date > self.latest_date:
+            raise forms.ValidationError("Datumet ligger för långt fram.")
+        return date
 
 
 class RefillForm(forms.Form):

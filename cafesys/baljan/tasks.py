@@ -384,3 +384,79 @@ def remove_old_catering_orders():
     if deleted:
         logger.info("removed %s old catering order(s)", deleted)
     return deleted
+
+
+def _send_gift_card_order_mail(order, subject, template):
+    from django.core.mail import EmailMultiAlternatives
+    from django.template.loader import render_to_string
+
+    from .models import GIFT_CARD_VALID_DAYS
+
+    html_content = render_to_string(
+        template,
+        {
+            "order": order,
+            "valid_weeks": GIFT_CARD_VALID_DAYS // 7,
+            "CATERING_EMAIL": settings.CATERING_EMAIL,
+        },
+    )
+    msg = EmailMultiAlternatives(
+        subject,
+        "",
+        f"Baljan <{settings.DEFAULT_FROM_EMAIL}>",
+        [order.orderer_email],
+        reply_to=[settings.CATERING_EMAIL],
+    )
+    msg.attach_alternative(html_content, "text/html")
+    msg.send()
+
+
+@app.task
+def send_gift_card_order_receipt_email(order_id):
+    from .models import GiftCardOrder
+
+    order = GiftCardOrder.objects.filter(pk=order_id).first()
+    if order is None:
+        logger.warning("gift card order %s is gone, no receipt sent", order_id)
+        return
+
+    _send_gift_card_order_mail(
+        order,
+        f"[Presentkort | {order.association} | #{order.pk}] "
+        "Vi har tagit emot din beställning",
+        "baljan/email/gift_card_received.html",
+    )
+    logger.info("receipt for gift card order %s sent", order_id)
+
+
+@app.task
+def send_gift_card_order_decision_email(order_id):
+    from .models import GiftCardOrder
+
+    order = GiftCardOrder.objects.filter(pk=order_id).first()
+    if order is None:
+        logger.warning("gift card order %s is gone, no email sent", order_id)
+        return
+
+    templates = {
+        GiftCardOrder.Status.APPROVED: (
+            "godkänd",
+            "baljan/email/gift_card_approved.html",
+        ),
+        GiftCardOrder.Status.DENIED: ("nekad", "baljan/email/gift_card_denied.html"),
+    }
+    if order.status not in templates:
+        logger.warning(
+            "gift card order %s has status %r, no decision email to send",
+            order_id,
+            order.status,
+        )
+        return
+
+    verb, template = templates[order.status]
+    _send_gift_card_order_mail(
+        order,
+        f"[Presentkort | {order.association} | #{order.pk}] Din beställning är {verb}",
+        template,
+    )
+    logger.info("decision email for gift card order %s sent", order_id)

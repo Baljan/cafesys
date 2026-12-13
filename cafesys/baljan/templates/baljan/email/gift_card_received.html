@@ -1,0 +1,18 @@
+{% extends "baljan/email/_base.html" %}
+
+{% block content %}
+  <h1>Vi har tagit emot din beställning av presentkort</h1>
+
+  <p>Hej {{ order.orderer }}!</p>
+
+  <p>
+    Din beställning har kommit fram och ligger nu hos styrelsen, som avgör om den
+    godkänns. Du får ett mail när den är behandlad. Beställningen har nummer
+    <strong>#{{ order.pk }}</strong>.
+  </p>
+
+  {% include "baljan/email/_gift_card_summary.html" %}
+  {% include "baljan/email/_gift_card_rules.html" %}
+
+  <p>Behöver något ändras eller avbeställas, svara på det här mailet.</p>
+{% endblock %}

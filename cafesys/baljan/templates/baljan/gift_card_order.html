@@ -1,0 +1,165 @@
+{% extends "baljan/staff.html" %}
+{% load baljan_extras %}
+
+{% block page_title %}Presentkort #{{ order.pk }}{% endblock %}
+
+{% block staff_info %}
+<div class="mb-3">
+  <a href="{% url 'gift_card_orders' %}" class="text-decoration-none">&laquo; Alla presentkort</a>
+</div>
+
+<div class="d-flex flex-wrap align-items-baseline justify-content-between mb-4">
+  <h2 class="mb-0">Presentkort #{{ order.pk }} {% catering_status_badge order %}</h2>
+  <p class="text-muted mb-0">
+    Inkom <time datetime="{{ order.made|date:'c' }}">{{ order.made|date:"Y-m-d H:i" }}</time>
+    {% if order.handled_at %}
+      &middot; senast behandlad av {{ order.handled_by_label|default:"okänd" }}
+      <time datetime="{{ order.handled_at|date:'c' }}">{{ order.handled_at|date:"Y-m-d H:i" }}</time>
+    {% endif %}
+  </p>
+</div>
+
+{% if order.status == "approved" or order.status == "delivered" %}
+  <div class="alert alert-info mb-4">
+    {% if order.issued_on %}
+      Utlämnade {{ order.issued_on|date:"j F Y" }}. Gäller till och med <strong>{{ order.expires_on|date:"j F Y" }}</strong>.
+    {% else %}
+      Stämpla korten med utgångsdatum <strong>3 veckor från utlämningsdagen</strong>
+      (lämnas de ut {{ order.date|date:"j F" }}: {{ order.expires_on|date:"j F Y" }}).
+      Sätt status Utlämnad när korten är hämtade.
+    {% endif %}
+  </div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-12 col-lg-7">
+    <div class="card mb-4">
+      <div class="card-body">
+        <h3 class="h5 card-title">Beställning</h3>
+        <dl class="row mb-0">
+          <dt class="col-5 col-sm-4 fw-semibold">Antal</dt>
+          <dd class="col-7 col-sm-8 mb-1">{{ order.count }} presentkort (1 kaffe + 1 klägg)</dd>
+          <dt class="col-5 col-sm-4 fw-semibold">Pris</dt>
+          <dd class="col-7 col-sm-8 mb-1">{{ order.unit_price }} kr/st, totalt <strong>{{ order.total_price }} kr</strong></dd>
+          <dt class="col-5 col-sm-4 fw-semibold">Önskat datum</dt>
+          <dd class="col-7 col-sm-8 mb-1">{{ order.date|date:"l j F Y" }}</dd>
+          <dt class="col-5 col-sm-4 fw-semibold">Förening</dt>
+          <dd class="col-7 col-sm-8 mb-0">
+            {{ order.association }}
+            {% if order.org_number %}<span class="text-muted">({{ order.org_number }})</span>{% endif %}
+          </dd>
+        </dl>
+      </div>
+      {% if order.other %}
+        <div class="card-body border-top">
+          <h4 class="h6">Övrig info</h4>
+          <p class="mb-0">{{ order.other|linebreaksbr }}</p>
+        </div>
+      {% endif %}
+    </div>
+
+    <div class="card">
+      <div class="card-body">
+        <h3 class="h5 card-title">Kontakt</h3>
+        <dl class="row mb-0">
+          <dt class="col-5 col-sm-4">Beställare</dt>
+          <dd class="col-7 col-sm-8">{{ order.orderer }}</dd>
+          <dt class="col-5 col-sm-4">Mail</dt>
+          <dd class="col-7 col-sm-8"><a href="mailto:{{ order.orderer_email }}">{{ order.orderer_email }}</a></dd>
+          <dt class="col-5 col-sm-4">Telefon</dt>
+          <dd class="col-7 col-sm-8">{{ order.orderer_phone }}</dd>
+        </dl>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-lg-5">
+    <div class="card mb-4">
+      <div class="card-body">
+        <h3 class="h5 card-title">Besked till beställaren</h3>
+        {% if not order.can_decide %}
+          <p class="text-muted mb-0">
+            Beställningen är {{ order.get_status_display|lower }} och kan inte få ett nytt besked.
+          </p>
+        {% else %}
+          {% if cooldown_minutes %}
+            <div class="alert alert-info">
+              Ett besked skickades nyss. Nästa kan skickas om {{ cooldown_minutes }} min.
+            </div>
+          {% elif order.is_decided %}
+            <p class="text-muted">Beskedet är redan skickat. Du kan skicka ett nytt genom att välja igen.</p>
+          {% endif %}
+          <form method="POST" action="">
+            {% csrf_token %}
+            <div class="mb-3">
+              <label for="staff_message" class="form-label">Meddelande (följer med i mailet)</label>
+              <textarea class="form-control" id="staff_message" name="staff_message"
+                        rows="3">{{ order.staff_message }}</textarea>
+            </div>
+            <div class="mb-3">
+              <label for="catering-handled-by-name" class="form-label">
+                {{ decision_form.handled_by_name.label }}
+              </label>
+              {{ decision_form.handled_by_name }}
+              {% for error in decision_form.handled_by_name.errors %}
+                <div class="text-danger small mt-1">{{ error }}</div>
+              {% endfor %}
+            </div>
+            <div class="d-flex gap-2">
+              <button type="submit" name="task" value="approve"
+                      class="btn btn-green-approve flex-grow-1"{% if cooldown_minutes %} disabled{% endif %}>
+                Godkänn
+              </button>
+              <button type="submit" name="task" value="deny"
+                      class="btn btn-outline-danger flex-grow-1"{% if cooldown_minutes %} disabled{% endif %}>
+                Neka
+              </button>
+            </div>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if statuses %}
+      <div class="card mb-4">
+        <div class="card-body">
+          <h3 class="h5 card-title">Status</h3>
+          <form method="POST" action="">
+            {% csrf_token %}
+            <input type="hidden" name="task" value="status">
+            <div class="d-flex gap-2 mb-2">
+              <select name="status" class="form-select" aria-label="Ny status">
+                {% for value, label in statuses %}
+                  <option value="{{ value }}">{{ label }}</option>
+                {% endfor %}
+              </select>
+              <button type="submit" class="btn btn-outline-secondary">Sätt</button>
+            </div>
+            <label for="catering-status-handled-by-name" class="form-label">
+              {{ status_form.handled_by_name.label }}
+            </label>
+            {{ status_form.handled_by_name }}
+            {% for error in status_form.handled_by_name.errors %}
+              <div class="text-danger small mt-1">{{ error }}</div>
+            {% endfor %}
+          </form>
+          <small class="text-muted d-block mt-2">Ändrar bara statusen internt. Inget mail skickas.</small>
+        </div>
+      </div>
+    {% endif %}
+
+    <div class="card">
+      <div class="card-body">
+        <h3 class="h5 card-title">Intern anteckning</h3>
+        <form method="POST" action="">
+          {% csrf_token %}
+          <input type="hidden" name="task" value="note">
+          <textarea class="form-control mb-2" name="staff_note" rows="4">{{ order.staff_note }}</textarea>
+          <button type="submit" class="btn btn-outline-secondary">Spara anteckning</button>
+        </form>
+        <small class="text-muted d-block mt-2">Syns bara för styrelsen.</small>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -81,6 +81,12 @@ urlpatterns = (
     path("skarm", views.skarm, name="skarm"),
     path("skarm/data", views.skarm_data, name="skarm_data"),
     path("bestallning", views.orderFromUs, name="order_from_us"),
+    # Before the token route, which would otherwise take "presentkort".
+    path(
+        "bestallning/presentkort",
+        views.gift_card_order_form,
+        name="gift_card_order_form",
+    ),
     path(
         "bestallning/<str:token>",
         views.catering_order_status,
@@ -97,6 +103,16 @@ urlpatterns = (
         name="catering_orders",
     ),
     path("bestallningar/idag", views.catering_today, name="catering_today"),
+    path(
+        "bestallningar/presentkort",
+        views.GiftCardOrderListView.as_view(),
+        name="gift_card_orders",
+    ),
+    path(
+        "bestallningar/presentkort/<int:pk>",
+        views.gift_card_order,
+        name="gift_card_order",
+    ),
     path(
         "bestallningar/extrabestallning",
         views.catering_extra_order,

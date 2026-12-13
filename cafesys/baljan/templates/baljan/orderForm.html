@@ -8,12 +8,27 @@
 {% block page_title %} Beställa från Baljan {% endblock %}
 
 {% block extra_head_base %}
+{% if tab == "presentkort" %}
+<script type="text/javascript" src="{% static 'js/giftCardForm.js' %}"></script>
+{% else %}
 <script type="text/javascript" src="{% static 'js/orderForm.js' %}"></script>
+{% endif %}
 {% block extra_head %}{% endblock %}
 {% endblock %}
 {% block body %}
 
 <h1> Beställa från Baljan </h1>
+<ul class="nav nav-tabs mb-4">
+    <li class="nav-item">
+        <a class="nav-link{% if tab != "presentkort" %} active{% endif %}" href="{% url 'order_from_us' %}">Catering</a>
+    </li>
+    <li class="nav-item">
+        <a class="nav-link{% if tab == "presentkort" %} active{% endif %}" href="{% url 'gift_card_order_form' %}">Presentkort</a>
+    </li>
+</ul>
+{% if tab == "presentkort" %}
+{% include "baljan/_gift_card_form.html" with form=gift_form %}
+{% else %}
 <div class="row">
     <div class="col-md order-2 order-md-1">
         <div>
@@ -241,4 +256,5 @@
         </div>
     </div>
 </div>
+{% endif %}
 {% endblock %}

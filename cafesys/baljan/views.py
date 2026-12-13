@@ -420,9 +420,66 @@ def orderFromUs(request):
         request,
         "baljan/orderForm.html",
         {
+            "tab": "catering",
             "form": form,
             "thermos_sizes": models.THERMOS_SIZES,
             "prices": models.CATERING_PRICES,
+        },
+    )
+
+
+def gift_card_order_form(request):
+    if request.method == "POST":
+        form = forms.GiftCardOrderForm(request.POST)
+        if form.is_valid():
+            data = form.cleaned_data
+            order = models.GiftCardOrder.objects.create(
+                orderer=data["orderer"],
+                orderer_email=data["ordererEmail"],
+                orderer_phone=data["phoneNumber"],
+                association=data["association"],
+                org_number=data["org"],
+                count=data["count"],
+                date=data["date"],
+                other=data.get("other") or "",
+            )
+
+            msg = EmailMultiAlternatives(
+                f"[Presentkort {order.date:%Y-%m-%d} | {order.orderer} - "
+                f"{order.association} | #{order.pk}]",
+                "",
+                f"Baljan <{settings.DEFAULT_FROM_EMAIL}>",
+                [settings.CATERING_EMAIL],
+                reply_to=[order.orderer_email],
+            )
+            msg.attach_alternative(
+                render_to_string("baljan/email/gift_card_order.html", {"order": order}),
+                "text/html",
+            )
+            msg.send()
+            # After the board's mail, as for catering orders.
+            order.notify_receipt()
+
+            messages.add_message(
+                request,
+                messages.SUCCESS,
+                "Tack för din beställning av presentkort! Ni får besked när "
+                "styrelsen har behandlat den.",
+            )
+            return HttpResponseRedirect(reverse("gift_card_order_form"))
+    else:
+        form = forms.GiftCardOrderForm()
+
+    return render(
+        request,
+        "baljan/orderForm.html",
+        {
+            "tab": "presentkort",
+            "gift_form": form,
+            "gift_card_price": models.GIFT_CARD_PRICE,
+            "gift_card_print_cost": models.GIFT_CARD_PRINT_COST,
+            "gift_card_valid_weeks": models.GIFT_CARD_VALID_DAYS // 7,
+            "gift_card_lead_weeks": models.GIFT_CARD_LEAD_DAYS // 7,
         },
     )
 
@@ -811,6 +868,9 @@ class CateringOrderListView(PermissionRequiredMixin, ListView):
         tpl["new_orders"] = models.CateringOrder.objects.filter(
             status=models.CateringOrder.Status.PENDING
         ).order_by("-made")[:CATERING_NEW_SHOWN]
+        tpl["gift_card_pending"] = models.GiftCardOrder.objects.filter(
+            status=models.GiftCardOrder.Status.PENDING
+        ).count()
         return tpl
 
 
@@ -1420,6 +1480,181 @@ def catering_extra_order_pdf(request):
     )
     pdf.extra_order_week(response, week, orders, allergies, display_name(request.user))
     return response
+
+
+GIFT_CARD_TABS = (
+    ("att-behandla", "Att behandla"),
+    ("kommande", "Kommande"),
+    ("historik", "Historik"),
+)
+
+
+def gift_card_tab_predicates(today):
+    """Pending orders, decided ones still to hand out, and the rest."""
+    Status = models.GiftCardOrder.Status
+    return {
+        "att-behandla": Q(status=Status.PENDING),
+        "kommande": Q(status=Status.APPROVED),
+        "historik": Q(status__in=(Status.DENIED, Status.CANCELLED, Status.DELIVERED)),
+    }
+
+
+class GiftCardOrderListView(PermissionRequiredMixin, ListView):
+    model = models.GiftCardOrder
+    permission_required = "baljan.manage_catering_orders"
+    context_object_name = "orders"
+    template_name = "baljan/gift_card_orders.html"
+    paginate_by = 50
+
+    def get_queryset(self):
+        self.tab = self.request.GET.get("tab")
+        if self.tab not in dict(GIFT_CARD_TABS):
+            self.tab = GIFT_CARD_TABS[0][0]
+        predicate = gift_card_tab_predicates(timezone.localdate())[self.tab]
+        ordering = ("-date", "-made") if self.tab == "historik" else ("date", "made")
+        return (
+            super()
+            .get_queryset()
+            .select_related("handled_by")
+            .filter(predicate)
+            .order_by(*ordering)
+        )
+
+    def get_context_data(self, **kwargs):
+        tpl = super().get_context_data(**kwargs)
+        predicates = gift_card_tab_predicates(timezone.localdate())
+        counts = models.GiftCardOrder.objects.aggregate(
+            **{
+                key.replace("-", "_"): Count("pk", filter=predicates[key])
+                for key, _label in GIFT_CARD_TABS
+            }
+        )
+        tpl["tab"] = self.tab
+        tpl["tabs"] = [
+            {
+                "key": key,
+                "label": label,
+                "count": counts[key.replace("-", "_")],
+                "active": key == self.tab,
+            }
+            for key, label in GIFT_CARD_TABS
+        ]
+        return tpl
+
+
+@permission_required("baljan.manage_catering_orders")
+def gift_card_order(request, pk):
+    order = get_object_or_404(models.GiftCardOrder, pk=pk)
+    decision_form = forms.CateringDecisionForm()
+    status_form = forms.CateringStatusForm()
+
+    if request.method == "POST":
+        task = request.POST.get("task", "")
+
+        if task == "note":
+            order.staff_note = request.POST.get("staff_note", "")
+            order.save()
+            messages.add_message(request, messages.SUCCESS, "Anteckningen sparades.")
+            return HttpResponseRedirect(order.get_absolute_url())
+
+        elif task in ("approve", "deny"):
+            message = request.POST.get("staff_message", "")
+            decision_form = forms.CateringDecisionForm(request.POST)
+            if decision_form.is_valid():
+                name = decision_form.cleaned_data["handled_by_name"]
+                # Locked so two people deciding at once cannot both mail.
+                with transaction.atomic():
+                    order = models.GiftCardOrder.objects.select_for_update().get(
+                        pk=order.pk
+                    )
+                    cooldown = order.decision_cooldown_left()
+                    if not order.can_decide:
+                        error = (
+                            "Beställningen är %s och kan inte få ett nytt besked."
+                            % order.get_status_display().lower()
+                        )
+                    elif cooldown:
+                        error = (
+                            "Ett besked skickades nyss. Vänta %s min innan du "
+                            "skickar ett nytt." % _minutes_left(cooldown)
+                        )
+                    else:
+                        error = None
+                        decide = order.approve if task == "approve" else order.deny
+                        decide(user=request.user, handled_by_name=name, message=message)
+                if error is None:
+                    text = (
+                        "Beställningen godkändes."
+                        if task == "approve"
+                        else "Beställningen nekades."
+                    )
+                    messages.add_message(
+                        request, messages.SUCCESS, text + " Beställaren får ett mail."
+                    )
+                    return HttpResponseRedirect(order.get_absolute_url())
+                messages.add_message(request, messages.ERROR, error)
+            else:
+                messages.add_message(
+                    request,
+                    messages.ERROR,
+                    "Skriv ditt namn innan du godkänner eller nekar.",
+                )
+            order.staff_message = message
+
+        elif task == "status":
+            status = request.POST.get("status", "")
+            if status not in models.GiftCardOrder.Status.values:
+                raise BadRequest("unknown status")
+            status_form = forms.CateringStatusForm(request.POST)
+            if status_form.is_valid():
+                with transaction.atomic():
+                    order = models.GiftCardOrder.objects.select_for_update().get(
+                        pk=order.pk
+                    )
+                    allowed = status in order.allowed_statuses()
+                    if allowed:
+                        order.set_status(
+                            status,
+                            user=request.user,
+                            handled_by_name=status_form.cleaned_data["handled_by_name"],
+                        )
+                if allowed:
+                    messages.add_message(
+                        request, messages.SUCCESS, "Statusen uppdaterades."
+                    )
+                    return HttpResponseRedirect(order.get_absolute_url())
+                messages.add_message(
+                    request,
+                    messages.ERROR,
+                    "Beställningen är %s och kan inte bli %s."
+                    % (
+                        order.get_status_display().lower(),
+                        models.GiftCardOrder.Status(status).label.lower(),
+                    ),
+                )
+            else:
+                messages.add_message(
+                    request, messages.ERROR, "Skriv ditt namn innan du ändrar statusen."
+                )
+
+        else:
+            raise BadRequest("unknown task")
+
+    cooldown = order.decision_cooldown_left()
+    return render(
+        request,
+        "baljan/gift_card_order.html",
+        {
+            "order": order,
+            "decision_form": decision_form,
+            "status_form": status_form,
+            "statuses": [
+                (s, models.GiftCardOrder.Status(s).label)
+                for s in order.allowed_statuses()
+            ],
+            "cooldown_minutes": _minutes_left(cooldown) if cooldown else None,
+        },
+    )
 
 
 def _order_by_token(token):
