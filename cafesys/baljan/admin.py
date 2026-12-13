@@ -772,6 +772,17 @@ class CateringOrderEmailAdmin(admin.ModelAdmin):
 custom_admin_site.register(models.CateringOrderEmail, CateringOrderEmailAdmin)
 
 
+class GiftCardOrderAdmin(admin.ModelAdmin):
+    list_display = ("pk", "date", "count", "orderer", "association", "status", "made")
+    list_filter = ("status", "date")
+    search_fields = ("orderer", "orderer_email", "association", "org_number")
+    readonly_fields = ("made", "updated_at", "handled_at")
+    date_hierarchy = "date"
+
+
+custom_admin_site.register(models.GiftCardOrder, GiftCardOrderAdmin)
+
+
 class CateringOrderStatusChangeAdmin(admin.ModelAdmin):
     """Read-only: the point of the log is that it is not rewritten."""
 

@@ -2518,3 +2518,195 @@ class CateringHandout(Made):
         if self.jochen_boxes_returned is None:
             self.jochen_boxes_returned = self.jochen_boxes_out
         self.save()
+
+
+#: Added to the price of each gift card for printing it.
+GIFT_CARD_PRINT_COST = 2
+#: A gift card is one coffee and one klägg, plus the print.
+GIFT_CARD_PRICE = (
+    CATERING_PRICES["numberOfCoffee"]
+    + CATERING_PRICES["numberOfKlagg"]
+    + GIFT_CARD_PRINT_COST
+)
+#: How long a card is valid from the day it is handed out.
+GIFT_CARD_VALID_DAYS = 21
+#: How far ahead of the pickup date a gift card order must be placed.
+GIFT_CARD_LEAD_DAYS = 21
+
+
+class GiftCardOrder(Made):
+    """An association's order of printed gift cards, each worth one coffee and
+    one klägg. Decided by the board and handed out in person."""
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Väntar"
+        APPROVED = "approved", "Godkänd"
+        DENIED = "denied", "Nekad"
+        CANCELLED = "cancelled", "Avbeställd"
+        DELIVERED = "delivered", "Utlämnad"
+
+    #: Where each status may go by hand, without a mail.
+    STATUS_TRANSITIONS = {
+        Status.PENDING: (Status.CANCELLED,),
+        Status.APPROVED: (Status.DELIVERED, Status.CANCELLED),
+        Status.DENIED: (Status.PENDING,),
+        Status.CANCELLED: (Status.PENDING,),
+        Status.DELIVERED: (Status.APPROVED,),
+    }
+
+    DECIDABLE_STATUSES = (Status.PENDING, Status.APPROVED, Status.DENIED)
+    DECISION_MAIL_COOLDOWN = CateringOrder.DECISION_MAIL_COOLDOWN
+
+    orderer = models.CharField(
+        _("orderer"), max_length=100, validators=[validate_no_control_characters]
+    )
+    orderer_email = models.EmailField(_("orderer email"))
+    orderer_phone = models.CharField(_("orderer phone number"), max_length=11)
+    association = models.CharField(
+        _("association"), max_length=100, validators=[validate_no_control_characters]
+    )
+    org_number = models.CharField(
+        _("organisation number"), max_length=20, blank=True, default=""
+    )
+
+    count = models.PositiveSmallIntegerField(_("number of gift cards"))
+    #: Snapshot, as prices change between semesters.
+    unit_price = models.PositiveSmallIntegerField(
+        _("price per gift card"), default=GIFT_CARD_PRICE
+    )
+    date = models.DateField(_("requested pickup date"))
+    other = models.TextField(_("other information"), blank=True, default="")
+
+    status = models.CharField(
+        _("status"),
+        max_length=16,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    #: The day the cards were handed out, which their validity counts from.
+    issued_on = models.DateField(_("issued on"), null=True, blank=True)
+
+    staff_note = models.TextField(
+        _("internal note"),
+        blank=True,
+        default="",
+        help_text=_("only visible to the board, never sent to the orderer"),
+    )
+    staff_message = models.TextField(
+        _("message to the orderer"),
+        blank=True,
+        default="",
+        help_text=_("included in the email sent when the order is decided"),
+    )
+    handled_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        verbose_name=_("handled by"),
+        related_name="handled_gift_card_orders",
+        on_delete=models.SET_NULL,
+    )
+    handled_by_name = models.CharField(
+        _("name of the person who decided"),
+        max_length=100,
+        blank=True,
+        default="",
+        validators=[validate_no_control_characters],
+    )
+    handled_at = models.DateTimeField(_("handled at"), null=True, blank=True)
+    updated_at = models.DateTimeField(_("updated at"), auto_now=True)
+
+    class Meta:
+        verbose_name = _("gift card order")
+        verbose_name_plural = _("gift card orders")
+        ordering = ["-made"]
+
+    def __str__(self):
+        return "%(count)s presentkort - %(association)s (%(date)s)" % {
+            "count": self.count,
+            "association": self.association,
+            "date": self.date,
+        }
+
+    def get_absolute_url(self):
+        return reverse("gift_card_order", kwargs={"pk": self.pk})
+
+    def board_url(self):
+        return "https://%s%s" % (util.current_site(), self.get_absolute_url())
+
+    @property
+    def total_price(self):
+        return self.count * self.unit_price
+
+    @property
+    def expires_on(self):
+        """Last valid day: from the handout, else as if handed out on the
+        requested date."""
+        return (self.issued_on or self.date) + timedelta(days=GIFT_CARD_VALID_DAYS)
+
+    @property
+    def handled_by_label(self):
+        if self.handled_by_name:
+            return self.handled_by_name
+        return str(self.handled_by) if self.handled_by_id else ""
+
+    @property
+    def is_pending(self):
+        return self.status == self.Status.PENDING
+
+    @property
+    def is_decided(self):
+        return self.status != self.Status.PENDING
+
+    @property
+    def can_decide(self):
+        return self.status in self.DECIDABLE_STATUSES
+
+    @property
+    def days_until_pickup(self):
+        return (self.date - timezone.localdate()).days
+
+    def allowed_statuses(self):
+        return self.STATUS_TRANSITIONS.get(self.status, ())
+
+    def decision_cooldown_left(self, now=None):
+        """Time left before another decision mail may go out, or None."""
+        decided = (self.Status.APPROVED, self.Status.DENIED)
+        if self.status not in decided or self.handled_at is None:
+            return None
+        left = self.handled_at + self.DECISION_MAIL_COOLDOWN - (now or timezone.now())
+        return left if left > timedelta(0) else None
+
+    def set_status(self, status, user=None, handled_by_name=None, notify=False):
+        """Move the order to `status`; handing out dates the cards."""
+        if status == self.Status.DELIVERED:
+            self.issued_on = timezone.localdate()
+        elif self.status == self.Status.DELIVERED:
+            self.issued_on = None
+        self.status = status
+        self.handled_by = user
+        self.handled_by_name = (handled_by_name or "").strip()
+        self.handled_at = timezone.now()
+        self.save()
+        if notify:
+            from .tasks import send_gift_card_order_decision_email
+
+            transaction.on_commit(
+                lambda: send_gift_card_order_decision_email.delay(self.pk)
+            )
+
+    def approve(self, user=None, handled_by_name=None, message=None, notify=True):
+        if message is not None:
+            self.staff_message = message
+        self.set_status(self.Status.APPROVED, user, handled_by_name, notify)
+
+    def deny(self, user=None, handled_by_name=None, message=None, notify=True):
+        if message is not None:
+            self.staff_message = message
+        self.set_status(self.Status.DENIED, user, handled_by_name, notify)
+
+    def notify_receipt(self):
+        from .tasks import send_gift_card_order_receipt_email
+
+        transaction.on_commit(lambda: send_gift_card_order_receipt_email.delay(self.pk))

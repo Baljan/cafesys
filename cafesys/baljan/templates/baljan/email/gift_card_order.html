@@ -1,0 +1,26 @@
+<html>
+<body style="font-family: sans-serif;">
+  <p>
+    <a href="{{ order.board_url }}">Öppna presentkortsbeställning #{{ order.pk }} på hemsidan</a>
+  </p>
+
+  <h2>Kontaktuppgifter:</h2>
+  <p>
+    Namn: {{ order.orderer }}<br>
+    Email: {{ order.orderer_email }}<br>
+    Telefon: {{ order.orderer_phone }}<br>
+    Förening/Sektion: {{ order.association }}<br>
+    Organisationsnummer: {{ order.org_number }}
+  </p>
+
+  <h2>Beställning:</h2>
+  <p>
+    Antal presentkort: {{ order.count }}<br>
+    Pris: {{ order.unit_price }} kr/st, totalt <u>{{ order.total_price }} SEK</u><br>
+    Önskat datum: {{ order.date|date:"l d F Y" }}
+  </p>
+
+  <h2>Övrig info:</h2>
+  {{ order.other|default:"Ingen övrig information lämnades"|linebreaks }}
+</body>
+</html>

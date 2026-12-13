@@ -1,0 +1,87 @@
+{% load baljan_extras %}
+{% load static %}
+<div class="row">
+    <div class="col-md order-2 order-md-1">
+        <p>
+            Här kan sektioner och föreningar beställa presentkort. Varje presentkort gäller för
+            <b>en kaffe och ett klägg</b>. Har ni frågor, kontakta styrelsen via mail:
+            <a href="mailto:bestallning@baljan.org">bestallning@baljan.org</a>.
+        </p>
+
+        <form method="post" id="gift-card-form">
+            {% csrf_token %}
+            {% if form.non_field_errors %}
+                <div class="alert alert-danger" role="alert">
+                    {% for error in form.non_field_errors %}<div>{{ error }}</div>{% endfor %}
+                </div>
+            {% endif %}
+
+            <div class="wrapper">
+                <h2> Presentkort </h2>
+                {% field form.count %}
+                {% field form.date %}
+                <small class="form-text text-muted d-block mb-2">
+                    Minst {{ gift_card_lead_weeks }} veckor fram.
+                </small>
+
+                <div class="row mt-3">
+                    <div class="col-9">
+                        <b>TOTALT</b>
+                        <span class="text-muted small d-block">
+                            {{ gift_card_price }} kr/st inkl. {{ gift_card_print_cost }} kr tryckkostnad
+                        </span>
+                    </div>
+                    <div class="col-3">
+                        = <b><span id="giftCardSum">0</span> SEK</b>
+                    </div>
+                </div>
+
+                {% field form.other %}
+            </div>
+
+            <div class="wrapper">
+                <h2> Kontaktuppgifter och fakturering </h2>
+                {% field form.orderer %}
+                {% field form.ordererEmail %}
+                <small class="form-text text-muted d-block mb-2">{{ form.ordererEmail.help_text }}</small>
+                {% field form.phoneNumber %}
+                {% field form.association %}
+                {% field form.org %}
+                <small class="form-text text-muted">
+                    <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
+                    Baljan tar inte emot beställningar från privatpersoner.
+                </small>
+            </div>
+
+            <div>
+                <div class="form-check">
+                    <label class="form-check-label" for="gift-card-privacy">
+                        <input type="checkbox" class="form-check-input" id="gift-card-privacy">
+                        <span>Jag godkänner härmed att Sektionscafé Baljan behandlar ovan ifyllda uppgifter enligt deras <a href="{% url 'integrity' %}">integritetspolicy</a>.</span>
+                    </label>
+                </div>
+                {% field form.acceptRules %}
+                {% for error in form.acceptRules.errors %}
+                    <p class="text-danger small">{{ error }}</p>
+                {% endfor %}
+
+                <input id="gift-card-submit" type="submit" class="btn btn-primary mt-4" value="Skicka beställning" disabled/>
+            </div>
+        </form>
+    </div>
+
+    <div class="col-md order-1 order-md-2">
+        <div class="alert alert-warning" role="note">
+            <h2 class="alert-heading"> Regler för presentkort </h2>
+            <ul class="mb-0">
+                <li>Styrelsen avgör om varje presentkortsbeställning godkänns eller inte.</li>
+                <li>Beställ minst <b>{{ gift_card_lead_weeks }} veckor</b> före önskat datum för uthämtning.</li>
+                <li>Presentkorten gäller i <b>{{ gift_card_valid_weeks }} veckor</b> från utgivningsdatum. Utgångsdatumet trycks eller stämplas på kortet.</li>
+                <li>Presentkorten gäller endast för <b>kaffe och klägg</b>.</li>
+                <li>Lyxklägg ingår inte.</li>
+                <li>En tryckkostnad på <b>{{ gift_card_print_cost }} kr</b> tillkommer per presentkort.</li>
+                <li>Presentkort kan bara beställas här på hemsidan och hämtas ut fysiskt i Nollberga under jourtider.</li>
+            </ul>
+        </div>
+    </div>
+</div>

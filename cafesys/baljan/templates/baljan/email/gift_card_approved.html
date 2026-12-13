@@ -1,0 +1,21 @@
+{% extends "baljan/email/_base.html" %}
+
+{% block content %}
+  <h1>Din beställning av presentkort är godkänd</h1>
+
+  <p>Hej {{ order.orderer }}!</p>
+
+  <p>
+    Styrelsen har godkänt din beställning. Presentkorten hämtas ut fysiskt i
+    Nollberga under jourtider.
+  </p>
+
+  {% if order.staff_message %}
+    <div class="message">{{ order.staff_message|linebreaks }}</div>
+  {% endif %}
+
+  {% include "baljan/email/_gift_card_summary.html" %}
+  {% include "baljan/email/_gift_card_rules.html" %}
+
+  <p>Fakturan skickas till {{ order.orderer_email }}.</p>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "baljan/email/_base.html" %}
+
+{% block content %}
+  <h1>Din beställning av presentkort kan tyvärr inte genomföras</h1>
+
+  <p>Hej {{ order.orderer }}!</p>
+
+  <p>Styrelsen har behandlat din beställning, men vi kan tyvärr inte ta emot den.</p>
+
+  {% if order.staff_message %}
+    <div class="message">{{ order.staff_message|linebreaks }}</div>
+  {% endif %}
+
+  {% include "baljan/email/_gift_card_summary.html" %}
+{% endblock %}

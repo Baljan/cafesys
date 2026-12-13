@@ -1,0 +1,12 @@
+<h2>Din beställning</h2>
+<p>
+  Antal presentkort: {{ order.count }} (1 kaffe + 1 klägg per kort)<br>
+  Pris: {{ order.unit_price }} kr/st, totalt {{ order.total_price }} kr<br>
+  Önskat datum för uthämtning: {{ order.date|date:"l j F Y" }}<br>
+  Förening/Sektion: {{ order.association }}
+  {% if order.org_number %}<br>Organisationsnummer: {{ order.org_number }}{% endif %}
+</p>
+{% if order.other %}
+  <h2>Övrig info</h2>
+  {{ order.other|linebreaks }}
+{% endif %}

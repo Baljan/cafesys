@@ -11,6 +11,9 @@
   <h2 class="mb-0">Beställningar</h2>
   <span class="d-flex align-items-baseline gap-3">
     <a href="{% url 'catering_invoicing' %}" class="small text-muted">Fakturering</a>
+    <a href="{% url 'gift_card_orders' %}" class="btn btn-sm btn-outline-primary">
+      Presentkort{% if gift_card_pending %} <span class="badge bg-warning text-dark">{{ gift_card_pending }}</span>{% endif %}
+    </a>
     <a href="{% url 'catering_extra_order' %}" class="btn btn-sm btn-outline-primary">Extrabeställning</a>
   </span>
 </div>
