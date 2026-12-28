@@ -135,10 +135,10 @@ def schedule(request):
     if config is not None:
         applies |= Q(blipp=config)
 
-    entries = BlippThemeSchedule.objects.filter(
-        applies, end__gte=timezone.localdate()
-    ).by_priority()
-    needed = {e.theme for e in entries} | {_parameter(request, "theme", 64)}
+    coming = BlippThemeSchedule.coming(BlippThemeSchedule.objects.filter(applies))
+    needed = {entry.theme for entry, _, _ in coming} | {
+        _parameter(request, "theme", 64)
+    }
     if config is not None:
         needed.add(config.theme_override)
     themes = BlippTheme.objects.filter(name__in=needed, draft__isnull=False)
@@ -152,17 +152,18 @@ def schedule(request):
                 }
                 for t in themes
             ],
-            "schedule": [
-                {
-                    "theme": e.theme,
-                    "start": e.start.isoformat(),
-                    "end": e.end.isoformat(),
-                }
-                for e in entries
-            ],
+            "schedule": [_period_json(*found) for found in coming],
             **(_kiosk_json(config) if config is not None else {}),
         }
     )
+
+
+def _period_json(entry, start, end):
+    return {
+        "theme": entry.theme,
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+    }
 
 
 def _parameter(request, name, max_length):
@@ -220,12 +221,18 @@ def _name(user):
 
 
 def _entry_json(entry):
+    # Over already if there is no next time
+    next_time = (entry.occurrences(timezone.localdate()) or [(entry.start, entry.end)])[
+        0
+    ]
     return {
         "id": entry.pk,
         "theme": entry.theme,
         "start": entry.start.isoformat(),
         "end": entry.end.isoformat(),
         "blipp": entry.blipp_id,
+        "repeat": entry.repeat,
+        "next": _period_json(entry, *next_time),
         "by": _name(entry.created_by),
     }
 
@@ -291,12 +298,14 @@ SCHEDULE_FIELDS = {
     "start": "start",
     "end": "end",
     "blipp": "blipp_id",
+    "repeat": "repeat",
 }
 
 
 @require_GET
 @_manager_required
 def admin_overview(request):
+    entries = BlippThemeSchedule.objects.select_related("created_by")
     return JsonResponse(
         {
             # The page is on another host and cannot read the CSRF cookie.
@@ -315,12 +324,11 @@ def admin_overview(request):
                     "name"
                 )
             ],
+            "schedule": [_entry_json(e) for e in entries],
             # In the same order as the blipps get it, to show what will win.
-            "schedule": [
-                _entry_json(e)
-                for e in BlippThemeSchedule.objects.select_related(
-                    "created_by"
-                ).by_priority()
+            "coming": [
+                {**_period_json(*found), "blipp": found[0].blipp_id}
+                for found in BlippThemeSchedule.coming(entries)
             ],
         }
     )
@@ -532,9 +540,7 @@ def admin_theme_save(request):
 def admin_theme_delete(request, pk):
     theme = get_object_or_404(BlippTheme, pk=pk)
     if (
-        BlippThemeSchedule.objects.filter(
-            theme=theme.name, end__gte=timezone.localdate()
-        ).exists()
+        BlippThemeSchedule.coming(BlippThemeSchedule.objects.filter(theme=theme.name))
         or BlippConfiguration.objects.filter(theme_override=theme.name).exists()
     ):
         return _error(

@@ -5,6 +5,7 @@ from datetime import date, datetime, time, timedelta
 from django.utils import timezone
 from logging import getLogger
 
+from dateutil.easter import easter
 from dateutil.relativedelta import relativedelta
 from django.conf import settings
 from django.core.exceptions import ValidationError
@@ -13,7 +14,7 @@ from django.core.validators import RegexValidator
 from django.contrib.auth.models import User
 from django.urls import reverse
 from django.db import models, transaction
-from django.db.models import F, Q
+from django.db.models import Q
 from django.db.models import signals
 from django.utils.encoding import smart_str
 from django.utils.text import format_lazy
@@ -1715,19 +1716,17 @@ class BlippTheme(models.Model):
         )
 
 
-class BlippThemeScheduleQuerySet(models.QuerySet):
-    def by_priority(self):
-        """The entry that should win when several cover the same day first: one
-        for a specific blipp, then the one starting last, then the newest."""
-        return self.order_by(F("blipp").asc(nulls_last=True), "-start", "-pk")
-
-
 class BlippThemeSchedule(models.Model):
     """Shows a theme on the blipps from `start` up to and including `end`.
 
     The themes themselves live in the blipp repo, so the name is not validated
     here. A blipp ignores entries for themes it does not have.
     """
+
+    class Repeat(models.TextChoices):
+        YEARLY = "yearly", "Varje år"
+        # The same number of days from Easter every year, for semla
+        EASTER = "easter", "Varje år, följer påsken"
 
     theme = models.CharField("Tema", max_length=64)
     start = models.DateField("Första dag")
@@ -1749,7 +1748,9 @@ class BlippThemeSchedule(models.Model):
         on_delete=models.SET_NULL,
     )
 
-    objects = BlippThemeScheduleQuerySet.as_manager()
+    repeat = models.CharField(
+        "Upprepa", max_length=10, blank=True, choices=Repeat.choices
+    )
 
     class Meta:
         verbose_name = "Blipp-tema i schemat"
@@ -1762,6 +1763,48 @@ class BlippThemeSchedule(models.Model):
     def clean(self):
         if self.start and self.end and self.end < self.start:
             raise ValidationError("Sista dagen kan inte vara före första dagen.")
+        if self.repeat and self.start and self.end:
+            if self.end >= self.start + relativedelta(years=1):
+                raise ValidationError("Det som upprepas måste vara kortare än ett år.")
+            if abs(self.start.year - timezone.localdate().year) > 50:
+                raise ValidationError("Första dagen är för långt bort.")
+
+    def _in_year(self, years):
+        """The first and last day that many years after the first time."""
+        if self.repeat == self.Repeat.EASTER:
+            year = self.start.year
+            start = easter(year + years) + (self.start - easter(year))
+            return start, start + (self.end - self.start)
+        # 29 February becomes the 28th when there is none.
+        step = relativedelta(years=years)
+        return self.start + step, self.end + step
+
+    def occurrences(self, today):
+        """The days it shows as (start, end), from today and at least a year on."""
+        if self.repeat:
+            # Last year's may still be going on, over New Year.
+            first = max(0, today.year - 1 - self.start.year)
+            periods = [self._in_year(years) for years in range(first, first + 3)]
+        else:
+            periods = [(self.start, self.end)]
+        return [(start, end) for start, end in periods if end >= today]
+
+    @classmethod
+    def coming(cls, entries):
+        """(entry, start, end) from today on, the one that should win when
+        several cover the same day first: one for a specific blipp, then one
+        that is not repeated, then the one starting last, then the newest."""
+        today = timezone.localdate()
+        found = [(e, *days) for e in entries for days in e.occurrences(today)]
+        return sorted(
+            found,
+            key=lambda f: (
+                f[0].blipp_id is None,
+                bool(f[0].repeat),
+                -f[1].toordinal(),
+                -f[0].pk,
+            ),
+        )
 
 
 class SupportFilter(models.Model):

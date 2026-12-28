@@ -674,7 +674,7 @@ custom_admin_site.register(models.BlippConfiguration, BlippConfiguration)
 
 
 class BlippThemeSchedule(admin.ModelAdmin):
-    list_display = ("theme", "start", "end", "blipp", "created_by")
+    list_display = ("theme", "start", "end", "repeat", "blipp", "created_by")
     list_filter = ("blipp",)
 
 

@@ -73,7 +73,7 @@ def check_blipps():
         name = blipp.name or blipp.location_name()
         if offline:
             seen = timezone.localtime(blipp.last_seen).strftime("%Y-%m-%d %H:%M")
-            text = f"⚠️ Blippen {name} har inte hörts av sedan {seen}."
+            text = f"⚠️ Blippen {name} har tystnat. Senaste kontakt: {seen}."
         else:
             text = f"✅ Blippen {name} är igång igen."
         slack.send_message({"text": text}, url, type="blipp status")
