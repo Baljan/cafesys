@@ -64,3 +64,6 @@ slack_bolt==1.23.0
 
 # Stripe
 stripe==12.1.0
+
+# Size of images in blipp themes
+pillow==13.0.0

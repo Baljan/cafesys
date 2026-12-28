@@ -46,6 +46,7 @@ from django.template.loader import render_to_string
 
 from django.contrib.auth.views import LoginView
 from django.utils import timezone
+from django.utils.html import strip_tags
 from django.utils.http import (
     content_disposition_header,
     url_has_allowed_host_and_scheme,
@@ -64,13 +65,14 @@ from cafesys.baljan.gdpr import (
     ACTION_PROFILE_SAVED,
     revoke_automatic_fullname,
 )
-from cafesys.baljan.models import MutedConsent, BlippConfiguration
+from cafesys.baljan.models import MutedConsent
 from cafesys.baljan.pseudogroups import is_worker
 from cafesys.baljan.templatetags.baljan_extras import display_name
 from cafesys.baljan.models import Order, OrderGood
 from cafesys.baljan.workdist.workdist_adapter import WorkdistAdapter
 from . import credits as creditsmodule
 from . import (
+    blipp,
     forms,
     ical,
     models,
@@ -2233,7 +2235,7 @@ def do_blipp(request):
     if request.method == "OPTIONS":
         return HttpResponse(status=200)
 
-    config = _get_blipp_configuration(request)
+    config = blipp.configuration_from_request(request)
     if config is None:
         return _json_error(403, "Felaktigt token")
 
@@ -2264,7 +2266,13 @@ def do_blipp(request):
         )
 
     # We will always have a user at this point
-    price = config.good.current_cost().cost
+    price = config.price()
+    if price is None:
+        return _json_error(
+            500,
+            "Blippen saknar vara eller pris",
+            help_text="Säg till personalen, inget har dragits",
+        )
     is_coffee_free, has_cooldown = user.profile.has_free_blipp()
 
     if has_cooldown:
@@ -2304,7 +2312,11 @@ def do_blipp(request):
         balance = user.profile.balance
 
         if balance <= 0:
-            return _json_error(402, "Du har för lite pengar för att blippa")
+            return _json_error(
+                402,
+                "Du har för lite pengar för att blippa",
+                help_text="Fyll på ditt blippkort på baljan.org",
+            )
 
         new_balance = max(balance - price, 0)
         user.profile.balance = new_balance
@@ -2333,7 +2345,12 @@ def do_blipp(request):
         user_balance = user.profile.balance
         message = "Du har <b>%s kr</b> kvar att blippa för" % user_balance
 
-    message += _coffee_challenge_blipp_message(user, order.put_at)
+    challenge = (
+        _coffee_challenge_blipp_message(user, order.put_at)
+        if config.show_challenge
+        else ""
+    )
+    message += challenge
 
     return JsonResponse(
         {
@@ -2341,8 +2358,20 @@ def do_blipp(request):
             "balance": user_balance,
             "paid": price,
             "theme_override": config.theme_override,
+            "rank": _blipp_rank(user) if config.show_rank else None,
+            "challenge": strip_tags(challenge),
         }
     )
+
+
+def _blipp_rank(user):
+    # As with the coffee challenge below, a bonus that must never cost a coffee.
+    try:
+        with transaction.atomic():
+            return blipp.today_rank(user)
+    except Exception:
+        logger.exception("Could not compute rank for blipp")
+        return None
 
 
 def _coffee_challenge_blipp_message(user, put_at):
@@ -2374,23 +2403,6 @@ def integrity(request):
 
 def styrelsen(request):
     return render(request, "baljan/penalty_register.html")
-
-
-def _get_blipp_configuration(request):
-    if "authorization" in request.headers:
-        authorization = request.headers["authorization"].split()
-        if len(authorization) == 2:
-            if authorization[0].lower() == "token":
-                token = authorization[1]
-
-                try:
-                    return BlippConfiguration.objects.select_related("good").get(
-                        token=token
-                    )
-                except BlippConfiguration.DoesNotExist:
-                    return None
-
-    return None
 
 
 def _json_error(status_code, message, **kwargs):

@@ -293,6 +293,15 @@ CELERY_BROKER_URL = CACHE_BACKEND
 CELERY_TASK_SERIALIZER = "json"
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_BEAT_SCHEDULER = "django_celery_beat.schedulers:DatabaseScheduler"
+# Added to the ones in the database when the worker starts
+CELERY_BEAT_SCHEDULE = {
+    "check_blipps": {
+        "task": "cafesys.baljan.tasks.check_blipps",
+        "schedule": 5 * 60,
+        # Checking twice after a pause says nothing new
+        "options": {"expires": 5 * 60},
+    },
+}
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 # SECURE_SSL_REDIRECT = False
@@ -305,6 +314,8 @@ SLACK_BOT_TOKEN = env.str("SLACK_BOT_TOKEN", default=None)
 SLACK_SIGNING_SECRET = env.str("SLACK_SIGNING_SECRET", default=None)
 SLACK_PHONE_WEBHOOK_URL = env.str("SLACK_PHONE_WEBHOOK_URL", default=None)
 SLACK_SUPPORT_WEBHOOK_URL = env.str("SLACK_SUPPORT_WEBHOOK_URL", default=None)
+# Told when a blipp goes quiet while its café is open. Empty turns that off.
+SLACK_BLIPP_WEBHOOK_URL = env.str("SLACK_BLIPP_WEBHOOK_URL", default="")
 SLACK_INHOPP_CHANNEL_ID = env.str("SLACK_INHOPP_CHANNEL_ID", default=None)
 
 
@@ -314,6 +325,8 @@ ROLLBAR = {
     "access_token": env.str("ROLLBAR_ACCESS_TOKEN", default=""),
     "environment": "development" if DEBUG else "production",
     "root": ROOT_DIR,
+    # They may hold the token of a blipp, with which anybody's card can be charged
+    "locals": {"enabled": False},
 }
 
 
@@ -330,6 +343,15 @@ GOOGLE_CACHE_KEY = "google_watch_config"
 # Google until this is set. The calendar has to be shared with
 # GOOGLE_CLIENT_EMAIL, with "make changes to events".
 GOOGLE_CALENDAR_ID = env.str("GOOGLE_CALENDAR_ID", default="")
+
+# Where uploaded blipp themes are stored. The token is a fine-grained one that
+# can write contents in that repo and nothing else. Empty turns uploads off.
+BLIPP_THEMES_REPO = env.str("BLIPP_THEMES_REPO", default="Baljan/blipp-teman")
+BLIPP_THEMES_TOKEN = env.str("BLIPP_THEMES_TOKEN", default="")
+BLIPP_THEMES_URL = env.str(
+    "BLIPP_THEMES_URL", default="https://baljan.github.io/blipp-teman"
+)
+BLIPP_THEMES_API = env.str("BLIPP_THEMES_API", default="https://api.github.com")
 
 GOOGLE_SERVICE_ACCOUNT_INFO = {
     "project_id": GOOGLE_PROJECT_ID,

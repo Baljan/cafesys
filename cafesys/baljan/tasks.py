@@ -26,6 +26,60 @@ def post_slack_thread_message(channel, thread_ts, text):
     slack_app.client.chat_postMessage(channel=channel, thread_ts=thread_ts, text=text)
 
 
+@app.task(bind=True, max_retries=60, default_retry_delay=10)
+def publish_blipp_theme(self, pk, version):
+    """Let the blipps have a theme once GitHub Pages serves all of its files."""
+    from . import github
+    from .models import BlippTheme
+
+    theme = BlippTheme.objects.filter(pk=pk, version=version).first()
+    if theme is None or theme.pending_draft is None:
+        return  # removed or replaced in the meantime
+
+    check = f"{version}-{self.request.retries}"
+    new_files = set(theme.pending_files.values()) - set(theme.files.values())
+    if all(github.is_live(name, check) for name in new_files):
+        theme.go_live()
+    elif self.request.retries < self.max_retries:
+        raise self.retry()
+    else:
+        BlippTheme.objects.filter(pk=pk, version=version).update(failed=True)
+
+
+@shared_task
+def check_blipps():
+    """Tell Slack when a blipp goes quiet while its café is open, and when it
+    is back. The blipps are heard from every time they fetch the schedule."""
+    from datetime import time
+
+    from django.utils import timezone
+
+    from . import slack
+    from .models import BlippConfiguration, Shift
+
+    url = settings.SLACK_BLIPP_WEBHOOK_URL
+    now = timezone.localtime()
+    # A blipp that was off during the night gets a while to wake up.
+    if not url or not time(8, 20) <= now.time() < time(17):
+        return
+    open_today = Shift.objects.filter(when=now.date(), enabled=True)
+
+    for blipp in BlippConfiguration.objects.filter(
+        location__in=open_today.values("location"), last_seen__isnull=False
+    ):
+        offline = blipp.is_offline()
+        if offline == blipp.offline_alerted:
+            continue
+        name = blipp.name or blipp.location_name()
+        if offline:
+            seen = timezone.localtime(blipp.last_seen).strftime("%Y-%m-%d %H:%M")
+            text = f"⚠️ Blippen {name} har inte hörts av sedan {seen}."
+        else:
+            text = f"✅ Blippen {name} är igång igen."
+        slack.send_message({"text": text}, url, type="blipp status")
+        BlippConfiguration.objects.filter(pk=blipp.pk).update(offline_alerted=offline)
+
+
 @shared_task
 def update_stats():
     from . import stats
