@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from django.urls import path
 
-from . import views
+from . import blipp, views
 
 from slack_bolt.adapter.django import SlackRequestHandler
 from .slack import app
@@ -151,6 +151,31 @@ urlpatterns = (
     path("incoming-sms", views.incoming_sms),
     path("consent", views.consent, name="consent"),
     path("do-blipp", views.do_blipp),
+    path("blipp/schedule", blipp.schedule, name="blipp_schedule"),
+    path("blipp/admin", blipp.admin_overview, name="blipp_admin"),
+    path(
+        "blipp/admin/schedule",
+        blipp.admin_schedule_create,
+        name="blipp_admin_schedule",
+    ),
+    path(
+        "blipp/admin/schedule/<int:pk>",
+        blipp.admin_schedule_entry,
+        name="blipp_admin_schedule_entry",
+    ),
+    path("blipp/admin/files", blipp.admin_file_upload, name="blipp_admin_files"),
+    path("blipp/admin/themes", blipp.admin_theme_save, name="blipp_admin_themes"),
+    path(
+        "blipp/admin/themes/<int:pk>",
+        blipp.admin_theme_delete,
+        name="blipp_admin_theme",
+    ),
+    path("blipp/admin/blipps/<int:pk>", blipp.admin_blipp, name="blipp_admin_blipp"),
+    path(
+        "blipp/admin/blipps/<int:pk>/reload",
+        blipp.admin_blipp_reload,
+        name="blipp_admin_reload",
+    ),
     # Google
     path("google/pubsub", views.Google.pubsub),
     path("handle-interactivity", views.slack_events_handler),

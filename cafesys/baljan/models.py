@@ -13,7 +13,7 @@ from django.core.validators import RegexValidator
 from django.contrib.auth.models import User
 from django.urls import reverse
 from django.db import models, transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.db.models import signals
 from django.utils.encoding import smart_str
 from django.utils.text import format_lazy
@@ -1560,8 +1560,32 @@ class BlippConfiguration(Located):
         "Tema",
         max_length=64,
         blank=True,
-        help_text="Skriv namnet på ett tema du vill använda på just denna blipp. Används i undantagsfall, i regel konfigureras teman istället i blippens repo.",
+        help_text="Skriv namnet på ett tema du vill använda på just denna blipp. Används i undantagsfall, i regel schemaläggs teman istället på blipp.baljan.org/admin.",
     )
+    show_rank = models.BooleanField(
+        "Visa topplisteplats",
+        default=True,
+        help_text="Visa vilken plats i dagens topplista personen ligger på när hen blippar.",
+    )
+
+    show_challenge = models.BooleanField(
+        "Visa kaffeutmaningen",
+        default=True,
+        help_text="Visar hur det går i kaffeutmaningen för den som är med i den.",
+    )
+    message = models.CharField("Meddelande", max_length=200, blank=True)
+    message_until = models.DateTimeField("Visa meddelandet till", null=True, blank=True)
+
+    # What the blipp tells about itself when it fetches the schedule
+    last_seen = models.DateTimeField("Senast sedd", null=True, editable=False)
+    version = models.CharField(max_length=40, blank=True, editable=False)
+    showing = models.CharField("Visar", max_length=64, blank=True, editable=False)
+    offline_alerted = models.BooleanField(default=False, editable=False)
+    # The blipp reloads when this changes
+    reload_count = models.PositiveIntegerField(default=0, editable=False)
+
+    # It is heard from every five minutes, so this is a few in a row missing.
+    OFFLINE_AFTER = timedelta(minutes=15)
 
     card_reader_radix = models.IntegerField(
         "Talbas",
@@ -1590,6 +1614,23 @@ class BlippConfiguration(Located):
         ),
     )
 
+    def is_offline(self):
+        """Whether it has gone quiet. One never heard from is not in use."""
+        return (
+            self.last_seen is not None
+            and timezone.now() - self.last_seen > self.OFFLINE_AFTER
+        )
+
+    def current_message(self):
+        if self.message_until and self.message_until <= timezone.now():
+            return ""
+        return self.message
+
+    def price(self):
+        """What a blipp costs, or None if that is not set up."""
+        cost = self.good and self.good.current_cost()
+        return cost.cost if cost else None
+
     def get_standardised_reader_output(self, reader_output):
         standardised_reader_output = int(reader_output, self.card_reader_radix)
         is_long_output = standardised_reader_output.bit_length() / 8 > 4
@@ -1609,6 +1650,118 @@ class BlippConfiguration(Located):
     class Meta:
         verbose_name = "Blipp-konfiguration"
         verbose_name_plural = "Blipp-konfigurationer"
+
+
+class BlippThemeFile(models.Model):
+    """An image or sound in the theme repo, named after its content."""
+
+    name = models.CharField("Filnamn", max_length=80, unique=True)
+    git_sha = models.CharField(max_length=64)
+    size = models.PositiveIntegerField("Storlek")
+    committed = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "Blipp-temafil"
+        verbose_name_plural = "Blipp-temafiler"
+
+    def __str__(self):
+        return self.name
+
+
+class BlippTheme(models.Model):
+    """A theme uploaded from Temabyggaren.
+
+    `draft` is what Temabyggaren saves and is only understood by the blipp.
+    `files` maps the paths in it to BlippThemeFile names. A new version waits in
+    `pending_*` until its files are served, so no blipp shows half a theme.
+    """
+
+    name = models.CharField("Namn", max_length=64, unique=True)
+    draft = models.JSONField(null=True, blank=True, editable=False)
+    files = models.JSONField(default=dict, blank=True, editable=False)
+    pending_draft = models.JSONField(null=True, blank=True, editable=False)
+    pending_files = models.JSONField(default=dict, blank=True, editable=False)
+    version = models.PositiveIntegerField(default=0, editable=False)
+    failed = models.BooleanField(default=False, editable=False)
+    updated_at = models.DateTimeField("Ändrad", auto_now=True)
+    updated_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Ändrad av",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+    )
+
+    class Meta:
+        verbose_name = "Uppladdat blipp-tema"
+        verbose_name_plural = "Uppladdade blipp-teman"
+
+    def __str__(self):
+        return self.name
+
+    def file_names(self):
+        return set(self.files.values()) | set(self.pending_files.values())
+
+    def go_live(self):
+        """Show the pending version, unless the theme was replaced or removed
+        since it was read. Saving it would bring that old theme back."""
+        BlippTheme.objects.filter(pk=self.pk, version=self.version).update(
+            draft=self.pending_draft,
+            files=self.pending_files,
+            pending_draft=None,
+            pending_files={},
+            failed=False,
+        )
+
+
+class BlippThemeScheduleQuerySet(models.QuerySet):
+    def by_priority(self):
+        """The entry that should win when several cover the same day first: one
+        for a specific blipp, then the one starting last, then the newest."""
+        return self.order_by(F("blipp").asc(nulls_last=True), "-start", "-pk")
+
+
+class BlippThemeSchedule(models.Model):
+    """Shows a theme on the blipps from `start` up to and including `end`.
+
+    The themes themselves live in the blipp repo, so the name is not validated
+    here. A blipp ignores entries for themes it does not have.
+    """
+
+    theme = models.CharField("Tema", max_length=64)
+    start = models.DateField("Första dag")
+    end = models.DateField("Sista dag")
+    blipp = models.ForeignKey(
+        BlippConfiguration,
+        verbose_name="Blipp",
+        null=True,
+        blank=True,
+        on_delete=models.CASCADE,
+        help_text="Lämna tomt för att gälla alla blippar.",
+    )
+    created_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        verbose_name="Skapad av",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+    )
+
+    objects = BlippThemeScheduleQuerySet.as_manager()
+
+    class Meta:
+        verbose_name = "Blipp-tema i schemat"
+        verbose_name_plural = "Blipp-schema"
+        permissions = (("manage_blipp", "Can manage the blipp and its themes"),)
+
+    def __str__(self):
+        return f"{self.theme} {self.start} – {self.end}"
+
+    def clean(self):
+        if self.start and self.end and self.end < self.start:
+            raise ValidationError("Sista dagen kan inte vara före första dagen.")
 
 
 class SupportFilter(models.Model):

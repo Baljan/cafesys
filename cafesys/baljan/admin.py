@@ -662,6 +662,7 @@ class BlippConfiguration(admin.ModelAdmin):
         "name",
         "location",
         "good",
+        "last_seen",
         "card_reader_radix",
         "card_reader_short_endianess",
         "card_reader_long_endianess",
@@ -670,6 +671,32 @@ class BlippConfiguration(admin.ModelAdmin):
 
 
 custom_admin_site.register(models.BlippConfiguration, BlippConfiguration)
+
+
+class BlippThemeSchedule(admin.ModelAdmin):
+    list_display = ("theme", "start", "end", "blipp", "created_by")
+    list_filter = ("blipp",)
+
+
+custom_admin_site.register(models.BlippThemeSchedule, BlippThemeSchedule)
+
+
+class BlippTheme(admin.ModelAdmin):
+    # Themes are uploaded and removed on blipp.baljan.org/admin, which also
+    # takes care of their files.
+    list_display = ("name", "updated_at", "updated_by", "failed")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+custom_admin_site.register(models.BlippTheme, BlippTheme)
 
 
 class SupportFilter(admin.ModelAdmin):
