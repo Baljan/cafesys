@@ -149,6 +149,9 @@ class DoBlippTestCase(BlippTestCase):
 
 
 class ScheduleTestCase(BlippTestCase):
+    def setUp(self):
+        models.BlippThemeSchedule.objects.all().delete()  # the old themes
+
     def add(self, theme, start=0, end=0, blipp=None):
         return models.BlippThemeSchedule.objects.create(
             theme=theme,
@@ -178,9 +181,44 @@ class ScheduleTestCase(BlippTestCase):
         )
         self.assertEqual(self.themes(), ["kort", "lång"])
 
+    def test_what_is_repeated_gives_way(self):
+        jul = self.add("jul", 0, 20)
+        models.BlippThemeSchedule.objects.filter(pk=jul.pk).update(repeat="yearly")
+        self.add("fest", -5, 2)
+        self.assertEqual(self.themes()[0], "fest")
+        self.assertGreater(self.themes().count("jul"), 1)
+
+    def on(self, entry, year):
+        days = entry.occurrences(date(year, 1, 1))
+        return [(str(a), str(b)) for a, b in days if a.year <= year <= b.year]
+
+    def test_repetition(self):
+        def entry(start, end, repeat="yearly"):
+            return models.BlippThemeSchedule(
+                theme="x",
+                start=date.fromisoformat(start),
+                end=date.fromisoformat(end),
+                repeat=repeat,
+            )
+
+        semla = entry("2026-02-17", "2026-02-17", "easter")
+        for year, day in ((2027, "02-09"), (2028, "02-29"), (2030, "03-05")):
+            self.assertEqual(self.on(semla, year), [(f"{year}-{day}",) * 2])
+        new_year = entry("2026-12-20", "2027-01-06")
+        self.assertEqual(
+            self.on(new_year, 2030),
+            [("2029-12-20", "2030-01-06"), ("2030-12-20", "2031-01-06")],
+        )
+        leap = entry("2028-02-29", "2028-02-29")
+        self.assertEqual(self.on(leap, 2029), [("2029-02-28", "2029-02-28")])
+        # Not before the first time
+        self.assertEqual(self.on(leap, 2027), [])
+        self.assertEqual(self.on(entry("2026-01-01", "2026-01-01", ""), 2027), [])
+
 
 class AdminTestCase(BlippTestCase):
     def setUp(self):
+        models.BlippThemeSchedule.objects.all().delete()  # the old themes
         self.manager = make_manager("it")
 
     def send(self, method, url, data=None):
@@ -197,6 +235,7 @@ class AdminTestCase(BlippTestCase):
             "start": "2098-04-01",
             "end": "2098-04-03",
             "blipp": None,
+            "repeat": "",
             **kwargs,
         }
 
@@ -233,7 +272,12 @@ class AdminTestCase(BlippTestCase):
         resp = self.send("POST", "/blipp/admin/schedule", self.entry())
         self.assertEqual(resp.status_code, 201)
         pk = resp.json()["id"]
-        self.assertEqual(resp.json(), {"id": pk, "by": "it", **self.entry()})
+        once = {"theme": "easter", "start": "2098-04-01", "end": "2098-04-03"}
+        self.assertEqual(
+            resp.json(), {"id": pk, "by": "it", "next": once, **self.entry()}
+        )
+        overview = self.client.get("/blipp/admin").json()
+        self.assertEqual(overview["coming"], [{**once, "blipp": None}])
         self.assertEqual(
             models.BlippThemeSchedule.objects.get().created_by, self.manager
         )
@@ -254,6 +298,9 @@ class AdminTestCase(BlippTestCase):
             [],
             {},
             self.entry(theme=""),
+            self.entry(repeat="ibland"),
+            self.entry(repeat="yearly"),  # too far away
+            self.entry(start="2027-01-01", end="2028-01-01", repeat="yearly"),
             self.entry(end="2098-03-01"),
             self.entry(start="igår"),
             self.entry(start=5),
